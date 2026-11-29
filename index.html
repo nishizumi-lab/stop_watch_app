@@ -296,6 +296,25 @@
         </section>
       </div>
 
+      <!-- 計測履歴パネル -->
+      <section class="history-panel" aria-label="計測履歴">
+        <div class="history-panel__header">
+          <div class="history-panel__title-group">
+            <span class="history-panel__title">計測履歴</span>
+            <span id="history-count" class="history-panel__count">0/5件</span>
+          </div>
+          <button type="button" id="clear-history-btn" class="history-clear-btn" disabled>
+            履歴クリア
+          </button>
+        </div>
+
+        <div id="history-empty" class="history-empty">
+          リセット時に直前の計測結果が保存されます
+        </div>
+
+        <ol id="history-list" class="history-list" hidden></ol>
+      </section>
+
       <!-- ショートカット案内 -->
       <footer class="shortcut-footer">
         <span class="shortcut-item"><kbd>Space</kbd> 開始/一時停止</span>
