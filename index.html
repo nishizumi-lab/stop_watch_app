@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>03:00 - カウントダウンタイマー</title>
+  <meta name="description" content="円形プログレス付きカウントダウンタイマーとミリ秒・ラップ計測対応ストップウォッチ">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='28' fill='%23181c26' stroke='%236c63ff' stroke-width='6'/%3E%3Cpath d='M32 18v15l10 6' fill='none' stroke='%23f8fafc' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="app-container">
+    <h1 class="sr-only">カウントダウンタイマー＆ストップウォッチ</h1>
+    <div class="timer-card">
+      <!-- モード切替タブ -->
+      <div class="mode-tabs" role="tablist" aria-label="モード切替">
+        <button
+          type="button"
+          id="tab-timer"
+          class="mode-tab is-active"
+          role="tab"
+          aria-selected="true"
+          aria-controls="timer-panel"
+          data-mode="timer"
+        >
+          <span>タイマー</span>
+          <span id="timer-running-dot" class="tab-running-dot" aria-hidden="true" hidden></span>
+        </button>
+        <button
+          type="button"
+          id="tab-stopwatch"
+          class="mode-tab"
+          role="tab"
+          aria-selected="false"
+          aria-controls="stopwatch-panel"
+          data-mode="stopwatch"
+        >
+          <span>ストップウォッチ</span>
+          <span id="sw-running-dot" class="tab-running-dot" aria-hidden="true" hidden></span>
+        </button>
+      </div>
+
+      <!-- 終了時アラートバナー -->
+      <div id="finish-banner" class="finish-banner" role="alert" aria-live="assertive" hidden>
+        <div class="finish-banner__content">
+          <span class="finish-banner__icon" aria-hidden="true">⏰</span>
+          <div class="finish-banner__text">
+            <strong>時間になりました！</strong>
+            <span>タイマーが終了しました</span>
+          </div>
+        </div>
+        <button type="button" id="dismiss-banner-btn" class="finish-banner__btn">確認</button>
+      </div>
+
+      <!-- タイマーモードパネル -->
+      <div id="timer-panel" class="mode-panel" role="tabpanel" aria-labelledby="tab-timer">
+        <!-- 円形プログレスタイマー -->
+        <section class="timer-display-section" aria-label="タイマー表示">
+          <div class="ring-wrapper">
+            <svg class="progress-ring" viewBox="0 0 260 260" aria-hidden="true">
+              <defs>
+                <filter id="ring-glow" x="-20%" y="-20%" width="140%" height="140%">
+                  <feGaussianBlur stdDeviation="4" result="blur" />
+                  <feComposite in="SourceGraphic" in2="blur" operator="over" />
+                </filter>
+              </defs>
+              <circle
+                class="progress-ring__bg"
+                cx="130"
+                cy="130"
+                r="116"
+              />
+              <circle
+                id="progress-circle"
+                class="progress-ring__fill"
+                cx="130"
+                cy="130"
+                r="116"
+                filter="url(#ring-glow)"
+              />
+            </svg>
+            <div class="ring-content">
+              <div id="time-display" class="time-display" role="timer" aria-live="off">03:00</div>
+              <div id="status-text" class="status-text">待機中</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 分・秒コントロール -->
+        <section class="time-inputs-section" aria-label="時間設定">
+          <div class="input-group">
+            <label class="input-label" for="minutes-input">分 (0~999)</label>
+            <div class="stepper-box">
+              <button type="button" id="min-dec" class="stepper-btn" aria-label="分を1減らす">−</button>
+              <input
+                type="number"
+                id="minutes-input"
+                class="stepper-value"
+                value="3"
+                min="0"
+                max="999"
+                aria-label="分"
+              >
+              <button type="button" id="min-inc" class="stepper-btn" aria-label="分を1増やす">+</button>
+            </div>
+          </div>
+
+          <div class="time-colon" aria-hidden="true">:</div>
+
+          <div class="input-group">
+            <label class="input-label" for="seconds-input">秒 (0~59)</label>
+            <div class="stepper-box">
+              <button type="button" id="sec-dec" class="stepper-btn" aria-label="秒を1減らす">−</button>
+              <input
+                type="number"
+                id="seconds-input"
+                class="stepper-value"
+                value="0"
+                min="0"
+                max="59"
+                aria-label="秒"
+              >
+              <button type="button" id="sec-inc" class="stepper-btn" aria-label="秒を1増やす">+</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- クイックボタン -->
+        <section class="quick-set-section" aria-label="クイックボタン">
+          <div class="quick-set-label">クイックボタン:</div>
+          <div class="quick-buttons">
+            <button type="button" class="quick-btn" data-minutes="1">1分</button>
+            <button type="button" class="quick-btn active" data-minutes="3">3分</button>
+            <button type="button" class="quick-btn" data-minutes="5">5分</button>
+            <button type="button" class="quick-btn" data-minutes="10">10分</button>
+            <button type="button" class="quick-btn" data-minutes="15">15分</button>
+            <button type="button" class="quick-btn" data-minutes="25">25分</button>
+            <button type="button" class="quick-btn" data-minutes="60">60分</button>
+          </div>
+        </section>
+
+        <!-- メインアクションボタン -->
+        <section class="action-buttons-section">
+          <button type="button" id="start-pause-btn" class="btn btn-primary">
+            <span class="btn-icon" id="start-pause-icon">▶</span>
+            <span id="start-pause-text">スタート</span>
+          </button>
+          <button type="button" id="reset-btn" class="btn btn-secondary">
+            <span class="btn-icon">↺</span>
+            <span>リセット</span>
+          </button>
+        </section>
+
+        <!-- アラーム設定パネル -->
+        <section class="alarm-panel" aria-label="アラーム設定">
+          <div class="alarm-header">
+            <label class="toggle-wrapper">
+              <input type="checkbox" id="alarm-toggle" class="toggle-input" checked>
+              <span class="toggle-slider" aria-hidden="true"></span>
+              <span class="toggle-label">終了時アラーム音</span>
+            </label>
+            <button type="button" id="test-sound-btn" class="test-btn">
+              <span class="test-icon">▶</span> テスト再生
+            </button>
+          </div>
+
+          <div id="alarm-details" class="alarm-details">
+            <div class="volume-row">
+              <div class="volume-label-group">
+                <span class="volume-icon" aria-hidden="true">🔊</span>
+                <label for="volume-slider" class="alarm-sub-label">音量</label>
+              </div>
+              <span id="volume-value" class="volume-value">80%</span>
+            </div>
+            <div class="slider-wrapper">
+              <input
+                type="range"
+                id="volume-slider"
+                class="volume-slider"
+                min="0"
+                max="100"
+                value="80"
+                aria-label="アラーム音量"
+              >
+            </div>
+
+            <div class="sound-type-row">
+              <label for="sound-select" class="alarm-sub-label">音の種類</label>
+              <div class="select-wrapper">
+                <select id="sound-select" class="sound-select">
+                  <option value="chime">🔔 チャイム（ベル）</option>
+                  <option value="digital">⏰ デジタルアラーム</option>
+                  <option value="melody">🎵 優しいメロディ</option>
+                  <option value="beep">📢 ビープ音</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="pre-alarm-row">
+            <label class="toggle-wrapper">
+              <input type="checkbox" id="pre-alarm-toggle" class="toggle-input">
+              <span class="toggle-slider" aria-hidden="true"></span>
+              <span class="toggle-label">終了前アラーム</span>
+            </label>
+            <div id="pre-alarm-input-group" class="pre-alarm-input-group is-disabled">
+              <input
+                type="number"
+                id="pre-alarm-seconds"
+                class="pre-alarm-seconds"
+                value="10"
+                min="1"
+                max="300"
+                aria-label="終了何秒前にアラームを鳴らすか"
+                disabled
+              >
+              <span class="alarm-sub-label">秒前</span>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- ストップウォッチモードパネル -->
+      <div id="stopwatch-panel" class="mode-panel" role="tabpanel" aria-labelledby="tab-stopwatch" hidden>
+        <!-- 円形ストップウォッチ表示 -->
+        <section class="timer-display-section" aria-label="ストップウォッチ表示">
+          <div id="sw-ring-wrapper" class="ring-wrapper sw-ring-wrapper is-idle">
+            <svg class="progress-ring" viewBox="0 0 260 260" aria-hidden="true">
+              <defs>
+                <filter id="sw-ring-glow" x="-20%" y="-20%" width="140%" height="140%">
+                  <feGaussianBlur stdDeviation="4" result="blur" />
+                  <feComposite in="SourceGraphic" in2="blur" operator="over" />
+                </filter>
+              </defs>
+              <circle
+                class="progress-ring__bg"
+                cx="130"
+                cy="130"
+                r="116"
+              />
+              <circle
+                id="sw-progress-circle"
+                class="progress-ring__fill"
+                cx="130"
+                cy="130"
+                r="116"
+                filter="url(#sw-ring-glow)"
+              />
+            </svg>
+            <div class="ring-content">
+              <div id="sw-time-display" class="sw-time-display" role="timer" aria-live="off"><span id="sw-time-main">00:00</span><span id="sw-time-ms" class="sw-time-ms">.000</span></div>
+              <div id="sw-status-text" class="status-text">待機中</div>
+              <div id="sw-current-lap-text" class="sw-current-lap-text" hidden>現在のラップ +00:00.000</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ストップウォッチ操作ボタン -->
+        <section class="sw-action-buttons-section" aria-label="ストップウォッチ操作">
+          <button type="button" id="sw-start-pause-btn" class="btn btn-primary">
+            <span class="btn-icon" id="sw-start-pause-icon">▶</span>
+            <span id="sw-start-pause-text">スタート</span>
+          </button>
+          <button type="button" id="sw-lap-btn" class="btn btn-lap" disabled>
+            <span class="btn-icon">⚑</span>
+            <span>ラップ</span>
+          </button>
+          <button type="button" id="sw-reset-btn" class="btn btn-secondary" disabled>
+            <span class="btn-icon">↺</span>
+            <span>リセット</span>
+          </button>
+        </section>
+
+        <!-- ラップタイム一覧パネル -->
+        <section class="lap-panel" aria-label="ラップタイム一覧">
+          <div class="lap-panel__header">
+            <span class="lap-panel__title">ラップ記録</span>
+            <span id="sw-lap-count" class="lap-panel__count">0件</span>
+          </div>
+
+          <div id="sw-lap-empty" class="lap-empty">
+            計測中に「ラップ」を押すと記録されます
+          </div>
+
+          <div id="sw-lap-table-wrap" class="lap-table-wrap" hidden>
+            <div class="lap-list-header" aria-hidden="true">
+              <span>ラップ</span>
+              <span>前回差分</span>
+              <span>累計タイム</span>
+            </div>
+            <ol id="sw-lap-list" class="lap-list"></ol>
+          </div>
+        </section>
+      </div>
+
+      <!-- ショートカット案内 -->
+      <footer class="shortcut-footer">
+        <span class="shortcut-item"><kbd>Space</kbd> 開始/一時停止</span>
+        <span id="shortcut-lap-divider" class="shortcut-divider" hidden>|</span>
+        <span id="shortcut-lap-item" class="shortcut-item" hidden><kbd>L</kbd> ラップ</span>
+        <span class="shortcut-divider">|</span>
+        <span class="shortcut-item"><kbd>Esc</kbd> リセット</span>
+      </footer>
+    </div>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
