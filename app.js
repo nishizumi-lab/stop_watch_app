@@ -60,6 +60,12 @@
   const swLapTableWrap = document.getElementById('sw-lap-table-wrap');
   const swLapList = document.getElementById('sw-lap-list');
 
+  // DOM要素（計測履歴）
+  const historyCount = document.getElementById('history-count');
+  const clearHistoryBtn = document.getElementById('clear-history-btn');
+  const historyEmpty = document.getElementById('history-empty');
+  const historyList = document.getElementById('history-list');
+
   // 円形リングの計算
   const CIRCLE_RADIUS = 116;
   const CIRCUMFERENCE = 2 * Math.PI * CIRCLE_RADIUS;
@@ -464,6 +470,25 @@
   }
 
   function resetTimer() {
+    if (currentState !== STATE.IDLE) {
+      const currentRemainingMs =
+        currentState === STATE.RUNNING && endTimeMs !== null
+          ? Math.max(0, endTimeMs - performance.now())
+          : currentState === STATE.FINISHED
+            ? 0
+            : remainingMs;
+      const elapsedMs = Math.max(0, configuredSeconds * 1000 - currentRemainingMs);
+      if (elapsedMs > 0 || currentState === STATE.FINISHED) {
+        addHistoryEntry({
+          mode: MODE.TIMER,
+          elapsedMs: Math.round(elapsedMs),
+          configuredSeconds,
+          finished: currentState === STATE.FINISHED || currentRemainingMs <= 0,
+          recordedAt: Date.now(),
+        });
+      }
+    }
+
     if (rafId) {
       cancelAnimationFrame(rafId);
       rafId = null;
@@ -793,6 +818,16 @@
   }
 
   function resetStopwatch() {
+    const elapsedMs = Math.floor(getStopwatchElapsedMs());
+    if (elapsedMs > 0 || swLaps.length > 0) {
+      addHistoryEntry({
+        mode: MODE.STOPWATCH,
+        elapsedMs,
+        lapCount: swLaps.length,
+        recordedAt: Date.now(),
+      });
+    }
+
     if (swRafId) {
       cancelAnimationFrame(swRafId);
       swRafId = null;
@@ -934,13 +969,152 @@
     }
   }
 
+  // 計測履歴の保存・復元・表示
+  const HISTORY_STORAGE_KEY = 'stopwatch_timer_history_v1';
+  const MAX_HISTORY_ITEMS = 5;
+  let measurementHistory = [];
+
+  function saveHistory() {
+    try {
+      localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(measurementHistory));
+    } catch (_) {
+      // localStorage無効環境では無視
+    }
+  }
+
+  function loadHistory() {
+    try {
+      const raw = localStorage.getItem(HISTORY_STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return;
+
+      measurementHistory = parsed
+        .filter(
+          (item) =>
+            item &&
+            (item.mode === MODE.TIMER || item.mode === MODE.STOPWATCH) &&
+            typeof item.elapsedMs === 'number' &&
+            Number.isFinite(item.elapsedMs) &&
+            item.elapsedMs >= 0 &&
+            typeof item.recordedAt === 'number' &&
+            Number.isFinite(item.recordedAt)
+        )
+        .slice(0, MAX_HISTORY_ITEMS);
+    } catch (_) {
+      measurementHistory = [];
+    }
+  }
+
+  function formatHistoryTimestamp(timestampMs) {
+    const date = new Date(timestampMs);
+    if (Number.isNaN(date.getTime())) return '';
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    const hours = String(date.getHours()).padStart(2, '0');
+    const mins = String(date.getMinutes()).padStart(2, '0');
+    return `${month}/${day} ${hours}:${mins}`;
+  }
+
+  function renderHistoryList() {
+    if (!historyCount || !clearHistoryBtn || !historyEmpty || !historyList) return;
+
+    historyCount.textContent = `${measurementHistory.length}/${MAX_HISTORY_ITEMS}件`;
+    clearHistoryBtn.disabled = measurementHistory.length === 0;
+
+    if (measurementHistory.length === 0) {
+      historyEmpty.hidden = false;
+      historyList.hidden = true;
+      historyList.innerHTML = '';
+      return;
+    }
+
+    historyEmpty.hidden = true;
+    historyList.hidden = false;
+
+    const fragment = document.createDocumentFragment();
+    measurementHistory.forEach((entry, index) => {
+      const li = document.createElement('li');
+      li.className = 'history-item';
+      if (index === 0) li.classList.add('is-newest');
+
+      const left = document.createElement('div');
+      left.className = 'history-item__left';
+
+      const meta = document.createElement('div');
+      meta.className = 'history-item__meta';
+
+      const badge = document.createElement('span');
+      const isStopwatch = entry.mode === MODE.STOPWATCH;
+      badge.className = `history-mode-badge ${isStopwatch ? 'history-mode-badge--stopwatch' : 'history-mode-badge--timer'}`;
+      badge.textContent = isStopwatch ? 'ストップウォッチ' : 'タイマー';
+      meta.appendChild(badge);
+
+      const sub = document.createElement('span');
+      sub.className = 'history-item__sub';
+      if (isStopwatch) {
+        const lapCount = typeof entry.lapCount === 'number' ? entry.lapCount : 0;
+        sub.textContent = lapCount > 0 ? `ラップ ${lapCount}件` : 'ラップなし';
+      } else {
+        const configuredSec = typeof entry.configuredSeconds === 'number' ? entry.configuredSeconds : 0;
+        const statusLabel = entry.finished ? '完了' : '途中リセット';
+        sub.textContent = `設定 ${formatTime(configuredSec)} (${statusLabel})`;
+      }
+      meta.appendChild(sub);
+
+      const dateSpan = document.createElement('span');
+      dateSpan.className = 'history-item__date';
+      dateSpan.textContent = formatHistoryTimestamp(entry.recordedAt);
+
+      left.appendChild(meta);
+      left.appendChild(dateSpan);
+
+      const timeSpan = document.createElement('span');
+      timeSpan.className = 'history-item__time';
+      if (isStopwatch) {
+        timeSpan.textContent = formatStopwatchTime(entry.elapsedMs).full;
+      } else {
+        const elapsedSec = Math.round(entry.elapsedMs / 1000);
+        timeSpan.textContent = formatTime(elapsedSec);
+      }
+
+      li.appendChild(left);
+      li.appendChild(timeSpan);
+      fragment.appendChild(li);
+    });
+
+    historyList.innerHTML = '';
+    historyList.appendChild(fragment);
+  }
+
+  function addHistoryEntry(entry) {
+    measurementHistory.unshift(entry);
+    if (measurementHistory.length > MAX_HISTORY_ITEMS) {
+      measurementHistory = measurementHistory.slice(0, MAX_HISTORY_ITEMS);
+    }
+    saveHistory();
+    renderHistoryList();
+  }
+
+  function clearHistory() {
+    measurementHistory = [];
+    saveHistory();
+    renderHistoryList();
+  }
+
+  if (clearHistoryBtn) {
+    clearHistoryBtn.addEventListener('click', clearHistory);
+  }
+
   // 初期化
   loadPreferences();
+  loadHistory();
   updateVolumeSliderUI();
   updateAlarmToggleUI();
   updatePreAlarmUI();
   applyInputValues();
   renderLapList();
+  renderHistoryList();
   updateStopwatchControls();
   updateStopwatchDisplay();
   switchMode(MODE.TIMER);
